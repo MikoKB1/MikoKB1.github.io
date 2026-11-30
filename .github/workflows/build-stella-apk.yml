@@ -1,0 +1,49 @@
+name: Build Stella APK
+
+permissions:
+  contents: read
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Build debug APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v4
+
+      - uses: pnpm/setup@v2
+        with:
+          runtime: node@^26.12.1
+          cache: true
+          install: false
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run build:packages
+
+      - name: Build web assets
+        run: pnpm -F @proj-airi/stage-pocket run build
+
+      - name: Capacitor sync
+        run: pnpm -F @proj-airi/stage-pocket exec cap sync android
+
+      # A debug APK is signed with a debug key. It installs on a phone without a release keystore.
+      - name: Build APK
+        working-directory: apps/stage-pocket/android
+        run: ./gradlew assembleDebug
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: stella-android-apk
+          path: apps/stage-pocket/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error

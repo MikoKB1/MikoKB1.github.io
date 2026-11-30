@@ -17,6 +17,12 @@ const config: CapacitorConfig = {
       }
     : undefined,
   android: {
+    // NOTICE:
+    // The app page uses https. Stella's proxy on the home network uses http.
+    // Android WebView blocks an https page that calls an http address.
+    // Source: https://capacitorjs.com/docs/config
+    // Remove this when the proxy uses https.
+    allowMixedContent: true,
     buildOptions: {
       keystorePath: env.CAPACITOR_ANDROID_KEYSTORE_PATH,
       keystoreAlias: env.CAPACITOR_ANDROID_KEYSTORE_ALIAS,
