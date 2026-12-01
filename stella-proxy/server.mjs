@@ -114,30 +114,115 @@ function fixChoiceContent(choices) {
   }
 }
 
-function fixSseLine(line) {
-  if (!line.startsWith('data:') || line.startsWith('data: [DONE]'))
-    return line
+// NOTICE:
+// Workers AI Llama models can write a tool call as plain text, for example {"type": "function", "name": ...}.
+// The model does not use the tool call field, so the app shows the text and runs nothing.
+// The proxy holds back text that starts like a call and turns it into a real tool call when it names a tool of the request.
+// Remove this when Cloudflare sends tool calls in the tool call field for these models.
+const toolJsonStart = /^\{\s*"(?:type|name)"\s*:/
+const toolJsonCheckLength = 12
+
+function parseToolCall(text, toolNames) {
   try {
-    const data = JSON.parse(line.slice(5))
-    fixChoiceContent(data?.choices)
-    return `data: ${JSON.stringify(data)}`
+    const value = JSON.parse(text.trim())
+    const args = value?.parameters ?? value?.arguments
+    if (typeof value?.name !== 'string' || !toolNames.includes(value.name) || args === null || typeof args !== 'object')
+      return undefined
+    return { name: value.name, arguments: JSON.stringify(args) }
   }
   catch {
-    return line
+    return undefined
   }
 }
 
-function createContentFixStream() {
+function createContentFixStream(toolNames = []) {
   let pending = ''
+  // Text since a "{" that can start a tool call. `holding` is true when it looks like one.
+  let held = ''
+  let holding = false
+  let template = {}
+  let callCount = 0
+
+  const chunkOf = (delta, finishReason = null) =>
+    `data: ${JSON.stringify({ ...template, choices: [{ index: 0, delta, finish_reason: finishReason }] })}\n\n`
+
+  function release() {
+    const text = held
+    held = ''
+    holding = false
+    return text ? chunkOf({ content: text }) : ''
+  }
+
+  function recover() {
+    const call = holding ? parseToolCall(held, toolNames) : undefined
+    if (!call)
+      return { output: release(), converted: false }
+    held = ''
+    holding = false
+    callCount += 1
+    const toolCall = { index: 0, id: `call_${callCount}`, type: 'function', function: { name: call.name, arguments: call.arguments } }
+    return { output: chunkOf({ tool_calls: [toolCall] }), converted: true }
+  }
+
+  function handleLine(line) {
+    if (!line.startsWith('data:'))
+      return line
+    if (line.startsWith('data: [DONE]'))
+      return `${held ? recover().output : ''}${line}`
+
+    let data
+    try {
+      data = JSON.parse(line.slice(5))
+    }
+    catch {
+      return line
+    }
+    fixChoiceContent(data?.choices)
+    const choice = data?.choices?.[0]
+    template = { id: data.id, object: data.object, created: data.created, model: data.model }
+
+    const content = choice?.delta?.content
+    if (toolNames.length > 0 && typeof content === 'string' && content) {
+      let visible = ''
+      if (held) {
+        held += content
+      }
+      else {
+        const open = content.indexOf('{')
+        visible = open < 0 ? content : content.slice(0, open)
+        held = open < 0 ? '' : content.slice(open)
+      }
+      if (held && !holding && held.length >= toolJsonCheckLength) {
+        if (toolJsonStart.test(held)) {
+          holding = true
+        }
+        else {
+          visible += held
+          held = ''
+        }
+      }
+      choice.delta.content = visible
+    }
+
+    let output = ''
+    if (choice?.finish_reason && held) {
+      const result = recover()
+      output = result.output
+      if (result.converted)
+        choice.finish_reason = 'tool_calls'
+    }
+    return `${output}data: ${JSON.stringify(data)}`
+  }
+
   return new Transform({
     transform(chunk, _encoding, done) {
       pending += chunk.toString('utf8')
       const lines = pending.split('\n')
       pending = lines.pop() ?? ''
-      done(null, lines.map(line => `${fixSseLine(line)}\n`).join(''))
+      done(null, lines.map(line => `${handleLine(line)}\n`).join(''))
     },
     flush(done) {
-      done(null, pending ? fixSseLine(pending) : '')
+      done(null, `${pending ? handleLine(pending) : ''}${held ? recover().output : ''}`)
     },
   })
 }
@@ -177,9 +262,10 @@ async function handleChat(request, response) {
   if (!upstream.body)
     return response.end()
 
+  const toolNames = Array.isArray(payload.tools) ? payload.tools.map(item => item?.function?.name).filter(name => typeof name === 'string') : []
   const source = Readable.fromWeb(upstream.body)
   const isEventStream = (upstream.headers.get('content-type') ?? '').includes('text/event-stream')
-  const stream = isEventStream ? source.pipe(createContentFixStream()) : source
+  const stream = isEventStream ? source.pipe(createContentFixStream(toolNames)) : source
   source.on('error', () => response.destroy())
   response.on('close', () => {
     source.destroy()
