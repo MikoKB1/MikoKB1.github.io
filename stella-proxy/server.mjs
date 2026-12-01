@@ -105,6 +105,11 @@ function fixChoiceContent(choices) {
     for (const part of [choice?.delta, choice?.message]) {
       if (part && 'content' in part)
         part.content = toText(part.content)
+      // Tool call arguments are JSON text. Cloudflare can send them as an object.
+      for (const toolCall of Array.isArray(part?.tool_calls) ? part.tool_calls : []) {
+        if (toolCall?.function && 'arguments' in toolCall.function)
+          toolCall.function.arguments = toText(toolCall.function.arguments)
+      }
     }
   }
 }

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Capacitor } from '@capacitor/core'
 import { OnboardingDialog, OnboardingStepAnalyticsNotice, StartupOverlay, ToasterRoot } from '@proj-airi/stage-ui/components'
 import { useStartupResourceTimeout } from '@proj-airi/stage-ui/composables/use-startup-resource-timeout'
 import { usePiniaSynced } from '@proj-airi/stage-ui/libs/pinia'
@@ -29,6 +30,7 @@ import { toast, Toaster } from 'vue-sonner'
 
 import { useDevicePermissions } from './composables/device-permissions'
 import { getHostWebSocketConnector } from './modules/websocket-bridge'
+import { usePhoneToolsStore } from './stores/phone-tools'
 
 const contextBridgeStore = useContextBridgeStore()
 const authStore = useAuthStore()
@@ -132,6 +134,8 @@ async function loadStartup() {
 }
 
 onMounted(() => {
+  if (Capacitor.getPlatform() === 'android')
+    void usePhoneToolsStore().register().catch(error => console.error('Phone tools failed:', error))
   void startup.run('route', () => router.isReady()).catch(error => console.error('Initial route failed:', error))
   void loadStartup()
 })

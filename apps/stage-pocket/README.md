@@ -6,6 +6,16 @@
 
 > Heavily inspired by [Neuro-sama](https://www.youtube.com/@Neurosama)
 
+## Phone Tools (Android)
+
+On Android, the character can use the phone with tools. The tools are in `packages/stage-ui/src/tools/phone.ts`. The native part is `PhoneControlPlugin.kt`.
+
+- Contacts: search by name. This needs the contacts permission.
+- Calls and texts: the character first prepares the action and asks the user. The action runs only after the user sends a new message. The call and text permissions are needed.
+- Music: play from a search and control the playing app. The plugin tries the Xiaomi Music app first.
+
+Android asks for each permission the first time that a tool needs it. On Xiaomi phones, also allow calls and texts in the system app settings.
+
 ## Local Hearing
 
 Stage Pocket exposes Sherpaw models through the shared Vite plugin. The models load from pinned remote URLs when selected.

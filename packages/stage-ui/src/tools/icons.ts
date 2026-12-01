@@ -25,6 +25,7 @@ export const TOOL_ICONS = {
   homeAssistant: 'i-tabler:home',
   memory: 'i-tabler:book-2',
   wakeWords: 'i-tabler:microphone',
+  phone: 'i-tabler:phone',
   spark: 'i-tabler:send',
   /** A search, for example of the icons that a card names. */
   search: 'i-tabler:search',
