@@ -15,6 +15,7 @@ function createDriver(contacts: { name: string, numbers: string[] }[] = []) {
     placeCall: vi.fn(async () => {}),
     sendSms: vi.fn(async () => {}),
     playMusic: vi.fn(async () => {}),
+    playLocalMusic: vi.fn(async () => ({ title: 'Song', artist: 'Artist' })),
     controlMusic: vi.fn(async () => {}),
   } satisfies PhoneDriver
 }
@@ -100,6 +101,16 @@ describe('phone tools', () => {
     const prepared = await run('prepare_call', { contact: '5550100' }) as { actionId: string }
     state.turn += 1
     expect(await run('confirm_phone_action', { actionId: prepared.actionId })).toEqual({ status: 'failed', reason: 'Permission denied' })
+  })
+
+  it('plays a local song and reports when none is found', async () => {
+    const { driver, run } = await setup()
+
+    expect(await run('play_local_music', { query: 'song' })).toEqual({ status: 'done', title: 'Song', artist: 'Artist' })
+    expect(driver.playLocalMusic).toHaveBeenCalledWith('song')
+
+    driver.playLocalMusic.mockRejectedValueOnce(new Error('No song matches'))
+    expect(await run('play_local_music', { query: 'nothing' })).toEqual({ status: 'failed', reason: 'No song matches' })
   })
 
   it('plays and controls music without a confirmation', async () => {

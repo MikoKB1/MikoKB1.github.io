@@ -10,6 +10,7 @@ export const PREPARE_CALL_TOOL_NAME = 'prepare_call'
 export const PREPARE_SMS_TOOL_NAME = 'prepare_sms'
 export const CONFIRM_PHONE_ACTION_TOOL_NAME = 'confirm_phone_action'
 export const PLAY_MUSIC_TOOL_NAME = 'play_music'
+export const PLAY_LOCAL_MUSIC_TOOL_NAME = 'play_local_music'
 export const CONTROL_MUSIC_TOOL_NAME = 'control_music'
 
 export const MUSIC_ACTIONS = ['play', 'pause', 'next', 'previous'] as const
@@ -26,6 +27,8 @@ export interface PhoneDriver {
   placeCall: (number: string) => Promise<void>
   sendSms: (number: string, text: string) => Promise<void>
   playMusic: (query: string) => Promise<void>
+  /** Plays a song that is stored on the phone. An empty query picks a random song. */
+  playLocalMusic: (query: string) => Promise<{ title: string, artist: string }>
   controlMusic: (action: MusicAction) => Promise<void>
 }
 
@@ -184,7 +187,7 @@ export async function createPhoneTools(options: PhoneToolsOptions): Promise<Tool
     }),
     tool({
       name: PLAY_MUSIC_TOOL_NAME,
-      description: 'Play a song, an artist, or a playlist in the music app. Give the words that the user said.',
+      description: 'Search and play a song, an artist, or a playlist in the music app. Use it when play_local_music finds nothing.',
       parameters: strictObject({
         query: pipe(string(), description('The song, artist, or playlist to search and play.')),
       }),
@@ -195,6 +198,22 @@ export async function createPhoneTools(options: PhoneToolsOptions): Promise<Tool
         }
         catch (error) {
           return { status: 'failed' as const, reason: errorMessageFrom(error) ?? 'The music did not start' }
+        }
+      },
+    }),
+    tool({
+      name: PLAY_LOCAL_MUSIC_TOOL_NAME,
+      description: 'Play a song that is stored on the phone, by title, artist, or album. Use an empty query to play any song.',
+      parameters: strictObject({
+        query: pipe(string(), description('Words from the title, the artist, or the album. Can be empty.')),
+      }),
+      execute: async ({ query }) => {
+        try {
+          const song = await driver.playLocalMusic(query)
+          return { status: 'done' as const, ...song }
+        }
+        catch (error) {
+          return { status: 'failed' as const, reason: errorMessageFrom(error) ?? 'No song on the phone was played' }
         }
       },
     }),
@@ -223,5 +242,5 @@ export const PHONE_TOOLSET_PROMPT = [
   'To call or text, first use prepare_call or prepare_sms. Then say to the user who you will contact, and the text of a message, and ask for a yes. Stop and wait.',
   'Use confirm_phone_action only after the user answers in a new message, and only if the answer is yes.',
   'If a name matches more than one number, ask the user which one to use. Never guess a number.',
-  'For music, use play_music to start a song and control_music to pause, resume, or skip.',
+  'For music, first use play_local_music. If it finds no song, use play_music. Use control_music to pause, resume, or skip.',
 ].join(' ')

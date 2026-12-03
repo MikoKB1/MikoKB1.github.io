@@ -12,7 +12,7 @@ On Android, the character can use the phone with tools. The tools are in `packag
 
 - Contacts: search by name. This needs the contacts permission.
 - Calls and texts: the character first prepares the action and asks the user. The action runs only after the user sends a new message. The call and text permissions are needed.
-- Music: play from a search and control the playing app. The plugin tries the Xiaomi Music app first.
+- Music: play a song that is stored on the phone, play from a search, and control the playing app. The plugin opens the Xiaomi Music app first. The audio permission is needed for songs on the phone.
 
 Android asks for each permission the first time that a tool needs it. On Xiaomi phones, also allow calls and texts in the system app settings.
 

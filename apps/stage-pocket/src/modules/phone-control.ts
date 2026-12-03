@@ -7,6 +7,7 @@ interface PhoneControlPlugin {
   placeCall: (options: { number: string }) => Promise<void>
   sendSms: (options: { number: string, text: string }) => Promise<void>
   playMusic: (options: { query: string }) => Promise<void>
+  playLocalMusic: (options: { query: string }) => Promise<{ title: string, artist: string }>
   controlMusic: (options: { action: MusicAction }) => Promise<void>
 }
 
@@ -19,5 +20,6 @@ export const phoneDriver: PhoneDriver = {
   placeCall: number => PhoneControl.placeCall({ number }),
   sendSms: (number, text) => PhoneControl.sendSms({ number, text }),
   playMusic: query => PhoneControl.playMusic({ query }),
+  playLocalMusic: query => PhoneControl.playLocalMusic({ query }),
   controlMusic: action => PhoneControl.controlMusic({ action }),
 }
