@@ -17,6 +17,7 @@ function createDriver(contacts: { name: string, numbers: string[] }[] = []) {
     playMusic: vi.fn(async () => {}),
     playLocalMusic: vi.fn(async () => ({ title: 'Song', artist: 'Artist' })),
     controlMusic: vi.fn(async () => {}),
+    setFlashlight: vi.fn(async () => {}),
   } satisfies PhoneDriver
 }
 
@@ -111,6 +112,16 @@ describe('phone tools', () => {
 
     driver.playLocalMusic.mockRejectedValueOnce(new Error('No song matches'))
     expect(await run('play_local_music', { query: 'nothing' })).toEqual({ status: 'failed', reason: 'No song matches' })
+  })
+
+  it('turns the flashlight on and reports a failure', async () => {
+    const { driver, run } = await setup()
+
+    expect(await run('set_flashlight', { on: true })).toEqual({ status: 'done', on: true })
+    expect(driver.setFlashlight).toHaveBeenCalledWith(true)
+
+    driver.setFlashlight.mockRejectedValueOnce(new Error('This phone has no flashlight.'))
+    expect(await run('set_flashlight', { on: false })).toEqual({ status: 'failed', reason: 'This phone has no flashlight.' })
   })
 
   it('plays and controls music without a confirmation', async () => {

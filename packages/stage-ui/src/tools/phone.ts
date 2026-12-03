@@ -3,7 +3,7 @@ import type { Tool } from '@xsai/shared-chat'
 import { errorMessageFrom } from '@moeru/std'
 import { tool } from '@xsai/tool'
 import { addMinutes, isAfter } from 'date-fns'
-import { description, picklist, pipe, strictObject, string } from 'valibot'
+import { boolean, description, picklist, pipe, strictObject, string } from 'valibot'
 
 export const FIND_CONTACT_TOOL_NAME = 'find_contact'
 export const PREPARE_CALL_TOOL_NAME = 'prepare_call'
@@ -12,6 +12,7 @@ export const CONFIRM_PHONE_ACTION_TOOL_NAME = 'confirm_phone_action'
 export const PLAY_MUSIC_TOOL_NAME = 'play_music'
 export const PLAY_LOCAL_MUSIC_TOOL_NAME = 'play_local_music'
 export const CONTROL_MUSIC_TOOL_NAME = 'control_music'
+export const SET_FLASHLIGHT_TOOL_NAME = 'set_flashlight'
 
 export const MUSIC_ACTIONS = ['play', 'pause', 'next', 'previous'] as const
 export type MusicAction = typeof MUSIC_ACTIONS[number]
@@ -30,6 +31,7 @@ export interface PhoneDriver {
   /** Plays a song that is stored on the phone. An empty query picks a random song. */
   playLocalMusic: (query: string) => Promise<{ title: string, artist: string }>
   controlMusic: (action: MusicAction) => Promise<void>
+  setFlashlight: (on: boolean) => Promise<void>
 }
 
 export interface PhoneToolsOptions {
@@ -233,6 +235,22 @@ export async function createPhoneTools(options: PhoneToolsOptions): Promise<Tool
         }
       },
     }),
+    tool({
+      name: SET_FLASHLIGHT_TOOL_NAME,
+      description: 'Turn the flashlight of the phone on or off.',
+      parameters: strictObject({
+        on: pipe(boolean(), description('True to turn the flashlight on. False to turn it off.')),
+      }),
+      execute: async ({ on }) => {
+        try {
+          await driver.setFlashlight(on)
+          return { status: 'done' as const, on }
+        }
+        catch (error) {
+          return { status: 'failed' as const, reason: errorMessageFrom(error) ?? 'The flashlight did not change' }
+        }
+      },
+    }),
   ])
 }
 
@@ -242,5 +260,6 @@ export const PHONE_TOOLSET_PROMPT = [
   'To call or text, first use prepare_call or prepare_sms. Then say to the user who you will contact, and the text of a message, and ask for a yes. Stop and wait.',
   'Use confirm_phone_action only after the user answers in a new message, and only if the answer is yes.',
   'If a name matches more than one number, ask the user which one to use. Never guess a number.',
+  'Use set_flashlight to turn the flashlight on or off.',
   'For music, first use play_local_music. If it finds no song, use play_music. Use control_music to pause, resume, or skip.',
 ].join(' ')

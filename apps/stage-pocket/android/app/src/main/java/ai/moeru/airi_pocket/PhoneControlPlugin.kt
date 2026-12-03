@@ -6,6 +6,8 @@ import android.content.Context
 import android.content.ContentUris
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
@@ -258,6 +260,32 @@ class PhoneControlPlugin : Plugin() {
             } catch (error: Exception) {
                 call.reject("The song did not open: ${error.message}")
             }
+        }
+    }
+
+    /** Turns the flashlight on or off. It needs no permission. */
+    @PluginMethod
+    fun setFlashlight(call: PluginCall) {
+        val on = call.getBoolean("on")
+        if (on == null) {
+            call.reject("The on value is missing.")
+            return
+        }
+        try {
+            val manager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
+            val cameraId = manager.cameraIdList.firstOrNull { id ->
+                val info = manager.getCameraCharacteristics(id)
+                info.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true &&
+                    info.get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_BACK
+            }
+            if (cameraId == null) {
+                call.reject("This phone has no flashlight.")
+                return
+            }
+            manager.setTorchMode(cameraId, on)
+            call.resolve()
+        } catch (error: Exception) {
+            call.reject("The flashlight did not change: ${error.message}")
         }
     }
 

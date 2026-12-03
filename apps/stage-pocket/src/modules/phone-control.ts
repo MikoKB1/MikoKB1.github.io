@@ -9,6 +9,7 @@ interface PhoneControlPlugin {
   playMusic: (options: { query: string }) => Promise<void>
   playLocalMusic: (options: { query: string }) => Promise<{ title: string, artist: string }>
   controlMusic: (options: { action: MusicAction }) => Promise<void>
+  setFlashlight: (options: { on: boolean }) => Promise<void>
 }
 
 /** The native Android plugin for contacts, calls, text messages, and music. */
@@ -22,4 +23,5 @@ export const phoneDriver: PhoneDriver = {
   playMusic: query => PhoneControl.playMusic({ query }),
   playLocalMusic: query => PhoneControl.playLocalMusic({ query }),
   controlMusic: action => PhoneControl.controlMusic({ action }),
+  setFlashlight: on => PhoneControl.setFlashlight({ on }),
 }
