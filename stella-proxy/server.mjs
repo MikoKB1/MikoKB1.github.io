@@ -142,6 +142,32 @@ function createContentFixStream(toolNames = []) {
   let holding = false
   let template = {}
   let callCount = 0
+  // NOTICE:
+  // Some Workers AI models number streamed tool calls from a high or odd index.
+  // The app stores each call at that index, so empty slots become null and the next request fails with a 400 error.
+  // The proxy numbers the calls from 0 in the order that they start.
+  // Remove this when Cloudflare always starts the index at 0.
+  const callKeyByIndex = new Map()
+  const callIndexByKey = new Map()
+  let lastCallKey
+
+  function renumberToolCall(call) {
+    let key
+    if (call.id) {
+      key = `id:${call.id}`
+      callKeyByIndex.set(call.index, key)
+    }
+    else {
+      key = callKeyByIndex.get(call.index) ?? (call.index === undefined ? lastCallKey : `index:${call.index}`) ?? 'index:0'
+    }
+    lastCallKey = key
+    if (!callIndexByKey.has(key))
+      callIndexByKey.set(key, callIndexByKey.size)
+    const index = callIndexByKey.get(key)
+    if (index !== call.index)
+      console.error(`Tool call index ${call.index} sent as ${index}.`)
+    call.index = index
+  }
 
   const chunkOf = (delta, finishReason = null) =>
     `data: ${JSON.stringify({ ...template, choices: [{ index: 0, delta, finish_reason: finishReason }] })}\n\n`
@@ -160,7 +186,9 @@ function createContentFixStream(toolNames = []) {
     held = ''
     holding = false
     callCount += 1
-    const toolCall = { index: 0, id: `call_${callCount}`, type: 'function', function: { name: call.name, arguments: call.arguments } }
+    const index = callIndexByKey.size
+    callIndexByKey.set(`recovered:${callCount}`, index)
+    const toolCall = { index, id: `call_${callCount}`, type: 'function', function: { name: call.name, arguments: call.arguments } }
     return { output: chunkOf({ tool_calls: [toolCall] }), converted: true }
   }
 
@@ -178,6 +206,10 @@ function createContentFixStream(toolNames = []) {
       return line
     }
     fixChoiceContent(data?.choices)
+    for (const part of Array.isArray(data?.choices) ? data.choices : []) {
+      for (const call of Array.isArray(part?.delta?.tool_calls) ? part.delta.tool_calls : [])
+        renumberToolCall(call)
+    }
     const choice = data?.choices?.[0]
     template = { id: data.id, object: data.object, created: data.created, model: data.model }
 
@@ -227,6 +259,40 @@ function createContentFixStream(toolNames = []) {
   })
 }
 
+// NOTICE:
+// An earlier bug saved assistant messages whose tool_calls hold null entries.
+// Workers AI rejects such a history with a 400 error on every later request.
+// The proxy drops the null calls, then drops the results of calls that no longer exist.
+// Remove this when no saved chat can hold these messages.
+function cleanMessages(messages) {
+  if (!Array.isArray(messages))
+    return messages
+  const knownIds = new Set()
+  const cleaned = []
+  for (const message of messages) {
+    if (Array.isArray(message?.tool_calls)) {
+      const calls = message.tool_calls.filter(call => call && typeof call === 'object')
+      for (const call of calls) {
+        if (call.id)
+          knownIds.add(call.id)
+      }
+      if (calls.length === 0) {
+        const { tool_calls: _removed, ...rest } = message
+        if (rest.content === '' || rest.content == null)
+          continue
+        cleaned.push(rest)
+        continue
+      }
+      cleaned.push({ ...message, tool_calls: calls })
+      continue
+    }
+    if (message?.role === 'tool' && !knownIds.has(message.tool_call_id))
+      continue
+    cleaned.push(message)
+  }
+  return cleaned
+}
+
 async function handleChat(request, response) {
   let payload
   try {
@@ -239,6 +305,8 @@ async function handleChat(request, response) {
   // Only Workers AI models. Other model names can bill other providers through the account.
   if (typeof payload.model !== 'string' || !payload.model.startsWith('@cf/'))
     return sendError(response, 400, 'The model must be a Workers AI model, for example @cf/meta/llama-3.3-70b-instruct-fp8-fast.')
+
+  payload.messages = cleanMessages(payload.messages)
 
   let upstream
   try {
